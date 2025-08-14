@@ -11,11 +11,27 @@ use Swoole\Database\PDOPool;
 
 final class VoteService
 {
+    private PollRepository $pollRepository;
+    private VoteRepository $voteRepository;
+
     public function __construct(
         private PDOPool $pool,
-        private PollRepository $pollRepository,
-        private VoteRepository $voteRepository
-    ) {}
+        ?PollRepository $pollRepository = null,
+        ?VoteRepository $voteRepository = null
+    ) {
+        // Allow passing repositories for testing, or build them from the pool by default
+        $this->pollRepository = $pollRepository ?? new PollRepository($this->pool);
+        $this->voteRepository = $voteRepository ?? new VoteRepository($this->pool);
+    }
+
+    /**
+     * Convenience factory for the common case.
+     */
+    public static function fromPool(PDOPool $pool): self
+    {
+        return new self($pool);
+    }
+
 
     /**
      * Cast a vote for one or more options.

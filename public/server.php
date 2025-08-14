@@ -8,8 +8,6 @@ error_reporting(E_ALL);
 use App\Swoole\TaskHandler;
 use App\Swoole\WebSocketHandler;
 use App\Services\VoteService;
-use App\Repositories\VoteRepository;
-use App\Repositories\PollRepository;
 use Swoole\WebSocket\Server;
 use Swoole\Http\Request;
 use Swoole\Http\Response;
@@ -37,9 +35,7 @@ $subscriptions = new Table(1024);
 $subscriptions->column('poll_slug', Table::TYPE_STRING, 50);
 $subscriptions->create();
 
-$voteRepository = new VoteRepository(getDbPool());
-$pollRepository = new PollRepository(getDbPool());
-$voteService = new VoteService(getDbPool(), $pollRepository, $voteRepository);
+$voteService = VoteService::fromPool(getDbPool());
 
 
 // Instantiate our handlers
