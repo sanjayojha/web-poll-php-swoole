@@ -1,0 +1,46 @@
+{% extends "layout.html.twig" %}
+
+{% block title %}{{ poll.title }}{% endblock %}
+
+{% block main %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title mb-0">{{ poll.title }}</h3>
+                </div>
+                <div class="card-body">
+                    {% if poll.description %}
+                        <p class="card-text text-muted">{{ poll.description }}</p>
+                        <hr>
+                    {% endif %}
+                    
+                    <form action="/poll/{{ poll.slug }}/vote" method="post">
+                        <fieldset class="mb-3">
+                            <legend class="fs-5">Cast Your Vote</legend>
+                            
+                            {% for option in poll.options %}
+                                <div class="form-check">
+                                    {% if poll.poll_type == 'single_choice' %}
+                                        <input class="form-check-input" type="radio" name="option_id" id="option-{{ option.id }}" value="{{ option.id }}" required>
+                                    {% else %}
+                                        <input class="form-check-input" type="checkbox" name="option_ids[]" id="option-{{ option.id }}" value="{{ option.id }}">
+                                    {% endif %}
+                                    <label class="form-check-label" for="option-{{ option.id }}">
+                                        {{ option.name }}
+                                    </label>
+                                </div>
+                            {% endfor %}
+                            
+                        </fieldset>
+                        <div class="d-grid">
+                             <button type="submit" class="btn btn-primary">Submit Vote</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

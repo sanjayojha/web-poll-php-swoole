@@ -1,0 +1,33 @@
+{% extends "userdashboard/layout.html.twig" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block head_styles %}
+{% endblock %}
+
+
+{% block main %}
+    {% include 'userdashboard/_sidebar.html.twig' %} {# Assuming you have a reusable sidebar #}
+
+    <main class="content">
+        <h1 class="mb-4">Dashboard</h1>
+        
+        <div class="row">
+            <div class="col-12">
+                <div class="card border-secondary mb-4">
+                    <div class="card-header">My Poll Participation</div>
+                    <div class="card-body text-secondary">
+                        <p class="card-text">A list of polls you have voted in will appear here.</p>
+                    </div>
+                </div>
+
+                <div class="card border-secondary">
+                    <div class="card-header">Polls I've Created</div>
+                    <div class="card-body text-secondary">
+                        <p class="card-text">If you are an approved creator, a list of polls you have created will appear here.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+{% endblock %}

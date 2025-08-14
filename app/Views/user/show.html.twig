@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>User Profile: {{ user.name }}</title>
+     <style>
+        body { font-family: sans-serif; padding: 20px; }
+        .profile { border: 1px solid #ccc; padding: 16px; border-radius: 8px; }
+    </style>
+</head>
+<body>
+    <div class="profile">
+        <h1>{{ user.name }}</h1>
+        <p><strong>Email:</strong> {{ user.email }}</p>
+        {# The 'date' filter formats the DateTime object #}
+        <p><strong>Member Since:</strong> {{ user.createdAt|date('F j, Y') }}</p>
+    </div>
+    <br>
+    <a href="/">Back to Homepage</a>
+</body>
+</html>

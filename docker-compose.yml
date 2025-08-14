@@ -1,0 +1,50 @@
+services:
+    # PHP-Swoole Application Service
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: polling_app
+        ports:
+            - "9501:9501" # Exposing the Swoole server port
+        volumes:
+            - ./:/var/www
+        depends_on:
+            - db
+            - redis
+        environment:
+            - DB_HOST=db
+            - DB_PORT=3306
+            - DB_DATABASE=polling_db
+            - DB_USERNAME=user
+            - DB_PASSWORD=password
+            - REDIS_HOST=redis
+            - REDIS_PORT=6379
+
+    # MySQL Database Service
+    db:
+        image: mysql:8.0
+        container_name: polling_db
+        restart: unless-stopped
+        environment:
+            MYSQL_DATABASE: polling_db
+            MYSQL_USER: user
+            MYSQL_PASSWORD: password
+            MYSQL_ROOT_PASSWORD: root_secret
+        ports:
+            - "3306:3306" # Expose DB port to host for easy access with a GUI client
+        volumes:
+            - db-data:/var/lib/mysql
+
+    redis:
+        image: redis:alpine
+        container_name: polling_redis
+        restart: unless-stopped
+        ports:
+            - "6379:6379"
+        volumes:
+            - redis_data:/data
+
+volumes:
+    db-data:
+    redis_data:

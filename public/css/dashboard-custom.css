@@ -1,0 +1,39 @@
+.sidebar {
+    width: 280px;
+    min-height: 100vh;
+    background-color: #111;
+}
+
+.content {
+    flex-grow: 1;
+    padding: 30px;
+}
+
+/* Ensure nav links aren't bright blue */
+.sidebar .nav-link {
+    color: #adb5bd;
+    font-size: 1rem;
+    padding: 0.75rem 1.5rem;
+}
+
+.sidebar .nav-link:hover,
+.sidebar .nav-link.active {
+    color: #fff;
+    background-color: #343a40;
+}
+
+.sidebar .nav-link .bi {
+    margin-right: 0.75rem;
+}
+
+/* Basic responsiveness */
+@media (max-width: 768px) {
+    .d-flex {
+        flex-direction: column;
+    }
+    .sidebar {
+        width: 100%;
+        min-height: auto;
+        position: relative;
+    }
+}
