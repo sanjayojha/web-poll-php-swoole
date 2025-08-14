@@ -167,4 +167,43 @@ final class PollRepository
             }
         }
     }
+
+    /**
+     * Fetch valid option ids for a poll (used for validation in the service).
+     */
+    public function getOptionIdsForPoll(PDO $pdo, int $pollId): array
+    {
+        $sql = "SELECT id FROM poll_options WHERE poll_id = ? ORDER BY id";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$pollId]);
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /**
+     * Build the payload used for WebSocket broadcasting after votes update.
+     */
+    public function getPollOptionsWithTotals(PDO $pdo, int $pollId): array
+    {
+        $sql = "SELECT 
+                    po.id, po.option_name, po.vote_count,
+                    (SELECT COALESCE(SUM(vote_count), 0) FROM poll_options WHERE poll_id = ?) as total_votes
+                FROM poll_options po
+                WHERE po.poll_id = ?
+                ORDER BY po.id";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$pollId, $pollId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $totalVotes = (int)($rows[0]['total_votes'] ?? 0);
+        $options = array_map(static fn($row) => [
+            'id' => (int)$row['id'],
+            'name' => $row['option_name'],
+            'votes' => (int)$row['vote_count'],
+        ], $rows);
+
+        return [
+            'options' => $options,
+            'total_votes' => $totalVotes,
+        ];
+    }
 }

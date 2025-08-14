@@ -7,40 +7,354 @@
     <div class="row justify-content-center">
         <div class="col-md-8">
             <div class="card">
-                <div class="card-header">
+                <div class="card-header d-flex justify-content-between align-items-center">
                     <h3 class="card-title mb-0">{{ poll.title }}</h3>
+                    <div id="connection-status" class="badge bg-secondary">Connecting...</div>
                 </div>
                 <div class="card-body">
                     {% if poll.description %}
                         <p class="card-text text-muted">{{ poll.description }}</p>
                         <hr>
                     {% endif %}
+
+                    <!-- Alert container for messages -->
+                    <div id="alert-container"></div>
                     
-                    <form action="/poll/{{ poll.slug }}/vote" method="post">
-                        <fieldset class="mb-3">
-                            <legend class="fs-5">Cast Your Vote</legend>
-                            
+                    {% if has_voted %}
+                        <!-- Show results if user has already voted -->
+                        <div class="alert alert-info">
+                            <i class="fas fa-check-circle me-2"></i>
+                            You have already voted in this poll. Here are the current results:
+                        </div>
+                        <div id="poll-results">
                             {% for option in poll.options %}
-                                <div class="form-check">
-                                    {% if poll.poll_type == 'single_choice' %}
-                                        <input class="form-check-input" type="radio" name="option_id" id="option-{{ option.id }}" value="{{ option.id }}" required>
-                                    {% else %}
-                                        <input class="form-check-input" type="checkbox" name="option_ids[]" id="option-{{ option.id }}" value="{{ option.id }}">
-                                    {% endif %}
-                                    <label class="form-check-label" for="option-{{ option.id }}">
-                                        {{ option.name }}
-                                    </label>
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between mb-1">
+                                        <span>{{ option.name }}</span>
+                                        <span class="vote-count">{{ option.votes }} votes</span>
+                                    </div>
+                                    <div class="progress">
+                                        {% set percentage = poll.total_votes > 0 ? (option.votes / poll.total_votes * 100) : 0 %}
+                                        <div class="progress-bar" role="progressbar" 
+                                             style="width: {{ percentage }}%" 
+                                             aria-valuenow="{{ percentage }}" 
+                                             aria-valuemin="0" 
+                                             aria-valuemax="100">
+                                        </div>
+                                    </div>
                                 </div>
                             {% endfor %}
-                            
-                        </fieldset>
-                        <div class="d-grid">
-                             <button type="submit" class="btn btn-primary">Submit Vote</button>
+                            <div class="text-muted small mt-3">
+                                Total votes: <span id="total-votes">{{ poll.total_votes }}</span>
+                            </div>
                         </div>
-                    </form>
+                    {% else %}
+                        <!-- Voting form for users who haven't voted -->
+                        <form id="vote-form" method="post">
+                            <fieldset class="mb-3">
+                                <legend class="fs-5">Cast Your Vote</legend>
+                                
+                                {% for option in poll.options %}
+                                    <div class="form-check">
+                                        {% if poll.poll_type == 'single_choice' %}
+                                            <input class="form-check-input" type="radio" name="option_id" 
+                                                   id="option-{{ option.id }}" value="{{ option.id }}" required>
+                                        {% else %}
+                                            <input class="form-check-input" type="checkbox" name="option_ids[]" 
+                                                   id="option-{{ option.id }}" value="{{ option.id }}">
+                                        {% endif %}
+                                        <label class="form-check-label" for="option-{{ option.id }}">
+                                            {{ option.name }}
+                                            <span class="text-muted small">(<span class="live-vote-count" data-option-id="{{ option.id }}">{{ option.votes }}</span> votes)</span>
+                                        </label>
+                                    </div>
+                                {% endfor %}
+                                
+                            </fieldset>
+                            <div class="d-grid">
+                                 <button type="submit" class="btn btn-primary" id="vote-btn">
+                                     Submit Vote
+                                 </button>
+                            </div>
+                        </form>
+                    {% endif %}
                 </div>
             </div>
         </div>
     </div>
 </div>
+
+<script type="module">
+// WebSocket Connection Module
+const WebSocketModule = (() => {
+    let ws = null;
+    let reconnectInterval = null;
+    let isConnecting = false;
+
+    const connect = (pollSlug) => {
+        if (isConnecting || (ws && ws.readyState === WebSocket.OPEN)) {
+            return Promise.resolve(ws);
+        }
+
+        isConnecting = true;
+        updateConnectionStatus('connecting');
+
+        return new Promise((resolve, reject) => {
+            try {
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const wsUrl = `${protocol}//${window.location.host}`;
+                
+                ws = new WebSocket(wsUrl);
+
+                ws.onopen = () => {
+                    console.log('WebSocket connected');
+                    isConnecting = false;
+                    updateConnectionStatus('connected');
+                    
+                    // Join the poll room
+                    ws.send(JSON.stringify({
+                        type: 'join_poll',
+                        poll_slug: pollSlug
+                    }));
+
+                    clearInterval(reconnectInterval);
+                    resolve(ws);
+                };
+
+                ws.onmessage = (event) => {
+                    handleMessage(JSON.parse(event.data));
+                };
+
+                ws.onclose = () => {
+                    console.log('WebSocket disconnected');
+                    isConnecting = false;
+                    updateConnectionStatus('disconnected');
+                    
+                    // Auto-reconnect after 3 seconds
+                    reconnectInterval = setTimeout(() => connect(pollSlug), 3000);
+                };
+
+                ws.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                    isConnecting = false;
+                    updateConnectionStatus('error');
+                    reject(error);
+                };
+
+            } catch (error) {
+                isConnecting = false;
+                updateConnectionStatus('error');
+                reject(error);
+            }
+        });
+    };
+
+    const disconnect = () => {
+        if (reconnectInterval) {
+            clearInterval(reconnectInterval);
+        }
+        if (ws) {
+            ws.close();
+            ws = null;
+        }
+    };
+
+    return { connect, disconnect };
+})();
+
+// UI Update Module
+const UIModule = (() => {
+    const updateConnectionStatus = (status) => {
+        const statusElement = document.getElementById('connection-status');
+        if (!statusElement) return;
+
+        const statusConfig = {
+            connecting: { text: 'Connecting...', class: 'bg-warning' },
+            connected: { text: 'Live', class: 'bg-success' },
+            disconnected: { text: 'Disconnected', class: 'bg-danger' },
+            error: { text: 'Connection Error', class: 'bg-danger' }
+        };
+
+        const config = statusConfig[status] || statusConfig.error;
+        statusElement.textContent = config.text;
+        statusElement.className = `badge ${config.class}`;
+    };
+
+    const updateVoteCounts = (options, totalVotes) => {
+        // Update live vote counts for voting form
+        document.querySelectorAll('.live-vote-count').forEach(element => {
+            const optionId = element.dataset.optionId;
+            const option = options.find(opt => opt.id == optionId);
+            if (option) {
+                element.textContent = option.votes;
+            }
+        });
+
+        // Update results view if visible
+        const resultsContainer = document.getElementById('poll-results');
+        if (resultsContainer) {
+            updateResultsView(options, totalVotes);
+        }
+    };
+
+    const updateResultsView = (options, totalVotes) => {
+        options.forEach(option => {
+            const percentage = totalVotes > 0 ? (option.votes / totalVotes * 100) : 0;
+            
+            // Update vote count
+            const voteCountElement = resultsContainer.querySelector(`[data-option-id="${option.id}"] .vote-count`);
+            if (voteCountElement) {
+                voteCountElement.textContent = `${option.votes} votes`;
+            }
+
+            // Update progress bar
+            const progressBar = resultsContainer.querySelector(`[data-option-id="${option.id}"] .progress-bar`);
+            if (progressBar) {
+                progressBar.style.width = `${percentage}%`;
+                progressBar.setAttribute('aria-valuenow', percentage.toString());
+            }
+        });
+
+        // Update total votes
+        const totalVotesElement = document.getElementById('total-votes');
+        if (totalVotesElement) {
+            totalVotesElement.textContent = totalVotes;
+        }
+    };
+
+    const showAlert = (message, type = 'info') => {
+        const alertContainer = document.getElementById('alert-container');
+        if (!alertContainer) return;
+
+        const alertDiv = document.createElement('div');
+        alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+        alertDiv.innerHTML = `
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        `;
+
+        alertContainer.appendChild(alertDiv);
+
+        // Auto-remove after 5 seconds
+        setTimeout(() => {
+            if (alertDiv.parentNode) {
+                alertDiv.remove();
+            }
+        }, 5000);
+    };
+
+    return { updateConnectionStatus, updateVoteCounts, showAlert };
+})();
+
+// Form Handling Module
+const FormModule = (() => {
+    const handleFormSubmit = async (event, pollSlug) => {
+        event.preventDefault();
+        
+        const form = event.target;
+        const formData = new FormData(form);
+        const submitBtn = document.getElementById('vote-btn');
+        
+        // Disable submit button
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Submitting...';
+        }
+
+        try {
+            const response = await fetch(window.location.href, {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                UIModule.showAlert('Vote submitted successfully!', 'success');
+                // Optionally reload page to show results
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                UIModule.showAlert(result.error || 'Failed to submit vote', 'danger');
+            }
+        } catch (error) {
+            console.error('Form submission error:', error);
+            UIModule.showAlert('Network error occurred', 'danger');
+        } finally {
+            // Re-enable submit button
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Vote';
+            }
+        }
+    };
+
+    return { handleFormSubmit };
+})();
+
+// Message Handler Module
+const MessageHandler = (() => {
+    const handleMessage = (data) => {
+        console.log('Received message:', data);
+
+        switch (data.type) {
+            case 'joined':
+                console.log(`Joined poll: ${data.poll_slug}`);
+                break;
+
+            case 'vote_update':
+                UIModule.updateVoteCounts(data.options, data.total_votes);
+                break;
+
+            case 'error':
+                console.error('WebSocket error:', data.error);
+                UIModule.showAlert(data.error, 'danger');
+                break;
+
+            default:
+                console.log('Unknown message type:', data.type);
+        }
+    };
+
+    return { handleMessage };
+})();
+
+// Main Application Module
+const PollApp = (() => {
+    const pollSlug = '{{ poll.slug }}';
+    
+    const init = () => {
+        // Initialize WebSocket connection
+        WebSocketModule.connect(pollSlug).catch(error => {
+            console.error('Failed to connect WebSocket:', error);
+            UIModule.showAlert('Failed to connect to live updates', 'warning');
+        });
+
+        // Setup form submission handler
+        const voteForm = document.getElementById('vote-form');
+        if (voteForm) {
+            voteForm.addEventListener('submit', (event) => {
+                FormModule.handleFormSubmit(event, pollSlug);
+            });
+        }
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            WebSocketModule.disconnect();
+        });
+    };
+
+    return { init };
+})();
+
+// Global functions (accessible to WebSocket module)
+window.updateConnectionStatus = UIModule.updateConnectionStatus;
+window.handleMessage = MessageHandler.handleMessage;
+
+// Initialize the application when DOM is ready
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', PollApp.init);
+} else {
+    PollApp.init();
+}
+</script>
 {% endblock %}
